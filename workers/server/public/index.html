@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#f7f7f8"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d10"
+      media="(prefers-color-scheme: dark)"
+    />
+    <title>OpenSesame · Admin Portal</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/monitor.js" defer></script>
+    <script src="/wizard.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <nav aria-label="Management">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+            <clipPath id="seed-clip">
+              <path
+                d="M32 6C46 18 52 30 52 40C52 52 43 58 32 58C21 58 12 52 12 40C12 30 18 18 32 6Z"
+              />
+            </clipPath>
+            <path
+              class="seed"
+              d="M32 6C46 18 52 30 52 40C52 52 43 58 32 58C21 58 12 52 12 40C12 30 18 18 32 6Z"
+            />
+            <path class="gap" d="M32 6L44 64H22Z" clip-path="url(#seed-clip)" />
+          </svg>
+          <div><strong>OpenSesame</strong><span>Admin Portal</span></div>
+        </div>
+        <div class="nav-group">Monitor</div>
+        <button data-page="monitor">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12h4l3-8 4 16 3-8h4" /></svg
+          >Live status
+        </button>
+        <button data-page="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg
+          >Overview
+        </button>
+        <div class="nav-group">Directory</div>
+        <button data-page="users">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M9 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 5a3.5 3.5 0 010 6.5M21 20c0-2.5-1.5-4.6-3.6-5.5"
+            /></svg
+          >Users
+        </button>
+        <button data-page="devices">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h18v11H3zM8 20h8M12 16v4" /></svg
+          >Devices
+        </button>
+        <div class="nav-group">Enforcement</div>
+        <button data-page="chambers">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"
+            /></svg
+          >Chambers
+        </button>
+        <button data-page="gatekeepers">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01" /></svg
+          >Gatekeepers
+        </button>
+        <button data-page="policies">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" /></svg
+          >Policies &amp; passes
+        </button>
+        <div class="nav-group">Insight</div>
+        <button data-page="access">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l9-9M16 7l3 3" /></svg
+          >Effective access
+        </button>
+        <button data-page="audit">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2" /></svg
+          >Audit history
+        </button>
+      </nav>
+      <div class="content-col">
+        <header>
+          <div class="crumb">
+            Console <span aria-hidden="true">/</span> <span id="crumb"></span>
+          </div>
+          <div class="header-actions">
+            <button id="refresh">Refresh</button>
+            <button id="logout" hidden>Sign out</button>
+          </div>
+        </header>
+        <main>
+          <div id="message" role="status" aria-live="polite"></div>
+          <div class="heading">
+            <div>
+              <h1 id="title">Overview</h1>
+              <p id="description"></p>
+            </div>
+            <div class="heading-actions">
+              <button id="enroll" type="button" hidden>
+                Guided enrollment
+              </button>
+              <button id="create" hidden>Add</button>
+            </div>
+          </div>
+          <div id="content"></div>
+        </main>
+        <footer class="site-footer">Copyright © JITDOR 2026</footer>
+      </div>
+    </div>
+    <dialog id="editor">
+      <form id="entity-form">
+        <div class="heading">
+          <h2 id="editor-title"></h2>
+          <button type="button" id="cancel">Close</button>
+        </div>
+        <div id="fields"></div>
+        <p id="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="preview-policy" hidden>
+            Preview unsaved policy</button
+          ><button type="submit">Save</button>
+        </div>
+        <pre id="policy-preview" hidden></pre>
+      </form>
+    </dialog>
+    <dialog id="wizard" aria-labelledby="wizard-title">
+      <div class="heading">
+        <h2 id="wizard-title">Guided enrollment</h2>
+        <button type="button" id="wizard-close">Close</button>
+      </div>
+      <ol id="wizard-steps" class="steps" aria-label="Progress"></ol>
+      <div id="wizard-body"></div>
+      <p id="wizard-error" role="alert"></p>
+      <div id="wizard-actions" class="actions"></div>
+    </dialog>
+    <dialog id="credential">
+      <h2>Save this credential</h2>
+      <p>
+        Shown only now. Store it securely on the corresponding Device or
+        Gatekeeper. Rotation invalidates the previous credential; an enrollment
+        code is redeemed once by the machine, which then holds its own key pair.
+      </p>
+      <pre id="credential-value"></pre>
+      <button id="credential-close">I have saved it — close</button>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,76 @@
+name: Release
+# Publishes the agents for a version tag and removes the releases before it:
+# the installer resolves "the latest release", so one release is all there is
+# to find, and an older version is built from its tag with --binary.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing version tag to publish, e.g. v5.0.0"
+        required: true
+permissions:
+  contents: write
+# One run at a time, queued rather than cancelled: two runs at once would each
+# remove the release the other had just published.
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the agents for every platform
+        env:
+          # Passed through the environment, never spliced into the script: a
+          # dispatched tag is whatever text was typed into the form.
+          INPUT_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          tag=$INPUT_TAG
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "not a version tag: $tag" >&2; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          # The version is the tag's, not whatever git describe makes of the
+          # checkout (another tag on the same commit, say).
+          make dist VERSION="${tag#v}"
+          # The tarballs must carry exactly the tag's version, or the installer
+          # looks for assets by a name the release does not have.
+          ls dist/opensesame-${tag#v}-linux-amd64.tar.gz dist/opensesame-${tag#v}-linux-arm64.tar.gz dist/opensesame-${tag#v}-darwin-arm64.tar.gz
+          cat dist/SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="OpenSesame $TAG: the client for Linux (amd64, arm64) and macOS (arm64), and the gatekeeper for Linux. Verify a download against SHA256SUMS, or let scripts/install-client.sh do it. The server is built from source where it runs: make server."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A release that already exists was written by a person, from the
+            # releases page: its notes and title are theirs and are left as
+            # they are. Only the assets are replaced and it is marked latest.
+            gh release upload "$TAG" dist/*.tar.gz dist/SHA256SUMS --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --latest --title "$TAG" --notes "$notes"
+          fi
+      - name: Remove the releases before this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only after the new one is up, so there is never a moment with none.
+          # The tags stay: they are the history an older version is built from.
+          # Only releases created before this one go, so re-publishing an older
+          # tag never removes a newer release.
+          mine=$(gh release view "$TAG" --json createdAt --jq .createdAt)
+          [[ $mine =~ ^[0-9T:.Z-]+$ ]] || { echo "cannot read when $TAG was released: $mine" >&2; exit 1; }
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name != \"$TAG\" and .created_at < \"$mine\") | \"\(.id) \(.tag_name)\"" |
+          while read -r id tag; do
+            echo "removing release $tag ($id)"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/$id"
+          done

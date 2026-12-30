@@ -1,0 +1,29 @@
+{
+  "name": "opensesame-workers-server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "wrangler dev --env local",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "wrangler deploy --env=\"\"",
+    "deploy:custom": "node scripts/deploy-config.mjs && wrangler deploy --env=\"\" --config wrangler.deploy.jsonc"
+  },
+  "dependencies": {
+    "ipaddr.js": "^2.2.0",
+    "telegram-qr-signin": "git+https://github.com/jitdor/telegram-qr-signin.git#main",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
+    "@cloudflare/workers-types": "^5.20261005.1",
+    "@types/node": "^24.0.0",
+    "prettier": "^3.9.9",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.0.0"
+  }
+}

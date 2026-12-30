@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "opensesame-server",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "OPENSESAME_SECRET_VQ=dev-vq-secret",
+        "OPENSESAME_SECRET_MR=dev-mr-secret",
+        "OPENSESAME_STATUS_TOKEN=dev-status-token",
+        "go", "run", "./server",
+        "--chamber", "vq,mr",
+        "--listen", "127.0.0.1:8080",
+        "--expiry", "2m",
+        "--sync-interval", "5s"
+      ],
+      "port": 8080
+    }
+  ]
+}

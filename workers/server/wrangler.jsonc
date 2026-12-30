@@ -1,0 +1,115 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // This file is the generic configuration: nothing in it is specific to an
+  // account, and the test suite runs against it. A production deployment keeps
+  // its own settings in the Cloudflare dashboard (secrets, variables, custom
+  // domain) and, where a binding needs an account-specific ID such as a D1
+  // database, in a WRANGLER_OVERRIDES build variable that `npm run
+  // deploy:custom` merges into a generated, ignored config. See README.md.
+  "name": "opensesame-server",
+  "main": "src/index.ts",
+  // Every deploy takes the newest telegram-qr-signin `main`; the lockfile only
+  // records the last commit seen. To pin again, delete this entry.
+  "build": { "command": "npm update telegram-qr-signin" },
+  "compatibility_date": "2026-07-01",
+  // Variables set in the dashboard survive a deploy instead of being removed
+  // because this file does not list them.
+  "keep_vars": true,
+  // The Portal is served only from its custom domain. Without these, a deploy
+  // re-enables the workers.dev route and per-version preview URLs that were
+  // switched off in the dashboard.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ENVIRONMENT", "class_name": "Environment" },
+    ],
+  },
+  // v2 retires the login store the Worker kept for its own Telegram bot. Sign-in
+  // now goes through the auth hub, which holds the login records; what the class
+  // stored was ten-minute sign-in attempts, and sessions live in the cookie.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Environment", "QrAuthStorage"] },
+    { "tag": "v2", "deleted_classes": ["QrAuthStorage"] },
+  ],
+  // Per-address limit on the unauthenticated /v1/ endpoints (knocks and
+  // Gatekeeper fetches), applied before a request reaches the object that serves
+  // them all. At steady state a Device sends one request a minute (both
+  // families, every two minutes), so 120 a minute covers about a hundred of them
+  // behind one NAT. After an outage every Device retries at once, up to
+  // families x (retries + 1) = 8 requests each in the first half minute: stay
+  // above devices x 8, or those clients are answered 429 and finish a minute
+  // later. Raise it before shortening the knock interval or adding Devices.
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 },
+    },
+  ],
+  // STORAGE selects where policy state lives: "durable-object" keeps it in the
+  // Environment object's own SQLite (no database to provision); "d1" uses the
+  // DB binding below for larger deployments. See README.md.
+  // KNOCK_INTERVAL (seconds) is the cadence recommended to clients;
+  // MIN_PREFIX4/MIN_PREFIX6 the widest network a knock may lease (32/128: one
+  // address; 64 lets an IPv6 host lease its /64, which needs `flags interval`
+  // on the Gatekeepers' IPv6 sets).
+  "vars": {
+    "STORAGE": "durable-object",
+    "KNOCK_INTERVAL": "120",
+    "MIN_PREFIX4": "32",
+    "MIN_PREFIX6": "128",
+  },
+  // Worker Previews (`wrangler preview`, which Workers Builds runs for pull
+  // request branches) do not inherit bindings or variables from the top level:
+  // this block restates them with Preview-safe values. Durable Objects get a
+  // namespace of their own per Preview; the rate limiter uses its own
+  // namespace so Preview traffic never counts against production; secrets are
+  // not in this file, so a Preview has no Telegram sign-in unless they are
+  // added with `wrangler preview secret`.
+  "previews": {
+    "vars": {
+      "STORAGE": "durable-object",
+      "KNOCK_INTERVAL": "120",
+      "MIN_PREFIX4": "32",
+      "MIN_PREFIX6": "128",
+    },
+    "durable_objects": {
+      "bindings": [
+        { "name": "ENVIRONMENT", "class_name": "Environment" },
+      ],
+    },
+    "ratelimits": [
+      {
+        "name": "AUTH_LIMIT",
+        "namespace_id": "1002",
+        "simple": { "limit": 120, "period": 60 },
+      },
+    ],
+  },
+  // For STORAGE=d1: create the database, apply src/schema.sql, then bind it.
+  //   wrangler d1 create opensesame
+  //   wrangler d1 execute opensesame --remote --file=src/schema.sql
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "opensesame", "database_id": "<id>" },
+  // ],
+  "env": {
+    "local": {
+      "name": "opensesame-server-local",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "STORAGE": "durable-object", "LOCAL_ADMIN": "true" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "ENVIRONMENT", "class_name": "Environment" },
+        ],
+      },
+    },
+  },
+}

@@ -1,0 +1,40 @@
+name: Development checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # The floor lives in go.mod; CI tests exactly that version.
+          go-version-file: go.mod
+          cache: false
+      - run: make build vet
+      - run: go test -race -count=1 ./...
+      - run: bash -n scripts/install-client.sh
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+      # The firewall package talks to the kernel over netlink. As root the
+      # runner can create a throwaway nftables table, so the lease tests run
+      # against a real kernel here instead of being skipped.
+      - run: sudo -E env "PATH=$PATH" go test -count=1 -v -run Kernel ./internal/fw/
+  workers:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: workers/server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
