@@ -15,7 +15,7 @@
   "dependencies": {
     "ipaddr.js": "^2.2.0",
     "telegram-qr-signin": "git+https://github.com/jitdor/telegram-qr-signin.git#main",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",

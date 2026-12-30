@@ -551,7 +551,7 @@ type Kind = "users" | "devices" | "chambers" | "gatekeepers" | "policies";
 const kinds: Record<
   Kind,
   {
-    schema: z.ZodTypeAny;
+    schema: z.ZodType<{ id: string }>;
     secret?: true;
     insert(record: any, secret?: string): Statement[];
     update(record: any): Statement[];
