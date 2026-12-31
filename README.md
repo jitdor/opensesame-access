@@ -9,8 +9,9 @@ OpenSesame is authenticated port knocking for dynamic IP addresses. A small
 client on your laptop periodically sends a signed HTTPS knock; the server
 records the public address it observed; a gatekeeper on the protected host
 writes that address into an nftables allowlist with a kernel timeout of at
-most 120 seconds. Stop knocking and the door closes by itself — no process
-has to stay alive for the expiry to happen.
+most 120 seconds. Stop the client and it closes the door behind it; if the
+client just disappears (a crash, a lost connection), its address stays allowed
+until the server's `--expiry` runs out, 10 minutes by default.
 
 - **Direct connections, no tunnel.** Traffic to SSH (or anything else) goes
   straight to your host at full speed, over whichever uplink it arrived on.
@@ -63,8 +64,11 @@ export OPENSESAME_MASTER_SECRET="$(openssl rand -hex 32)"
 # -> the laptop's own client secret, revocable on its own.
 ```
 
-**2. Declare the nftables sets** — merge into your existing ruleset; do not
-flush it, and make sure nothing else already accepts SSH from everywhere:
+**2. Close SSH, and declare the nftables sets.** The gatekeeper only manages the
+addresses in the sets; it is your ruleset that keeps everyone else out. The
+input chain must therefore drop by default (`policy drop`), with no other rule
+that accepts SSH from everywhere. Merge this into your existing ruleset rather
+than flushing it, and add rules for anything else the host serves:
 
 ```nft
 table inet filter {
@@ -72,11 +76,20 @@ table inet filter {
     set opensesame6_home { type ipv6_addr; flags timeout; }
 
     chain input {
+        type filter hook input priority 0; policy drop;
+        ct state established,related accept   # open sessions outlive their lease
+        iif "lo" accept
+        meta l4proto ipv6-icmp accept         # IPv6 does not work without it
         tcp dport 22 ip  saddr @opensesame4_home accept
         tcp dport 22 ip6 saddr @opensesame6_home accept
     }
 }
 ```
+
+Keep your current session open, and **check that the door is shut before you
+knock**: from the laptop, `ssh you@your-host` must now time out. If it still
+connects, another rule or table is letting it in, and OpenSesame would be
+protecting nothing.
 
 **3. Start the server** (protected host; the tunnel points
 `register.example.com` at `127.0.0.1:8080`):
@@ -92,7 +105,7 @@ knocks with its own revocable credential.
 
 ```sh
 sudo env OPENSESAME_AGENT_SECRET_HOME='<agent secret from step 1>' \
-         OPENSESAME_SERVER_KEY='ed25519:<server key from step 1>' \
+         OPENSESAME_SERVER_KEY='<server key from step 1, including ed25519:>' \
   ./bin/opensesame-gatekeeper --server https://register.example.com --chamber home
 ```
 
