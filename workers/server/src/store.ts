@@ -340,18 +340,27 @@ export class Store {
   }
 
   /**
-   * Withdraws a pending enrollment code, once the record it was issued for has
-   * been rotated or deleted. Best effort, like clearHealth: a database that
-   * predates the table has no codes to withdraw.
+   * The change that withdraws a pending enrollment code, for the commit that
+   * rotates or deletes the record it was issued for. It belongs in that same
+   * commit: run after it, a redemption landing in between would replace the
+   * credential just issued. A database that predates the table has no codes to
+   * withdraw, and naming the table would fail the whole commit, so there it is
+   * no change at all; any other error is not taken to mean that.
    */
-  async forgetEnrollment(kind: "devices" | "gatekeepers", id: string) {
+  async withdrawEnrollment(
+    kind: "devices" | "gatekeepers",
+    id: string,
+  ): Promise<Statement[]> {
     try {
-      await this.sql.batch([
-        stmt("DELETE FROM enrollments WHERE kind = ? AND id = ?", kind, id),
-      ]);
-    } catch {
-      // Nothing to withdraw if the table is not there.
+      await this.sql.all("SELECT 1 FROM enrollments LIMIT 1");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("no such table")) return [];
+      throw error;
     }
+    return [
+      stmt("DELETE FROM enrollments WHERE kind = ? AND id = ?", kind, id),
+    ];
   }
 
   async audit() {

@@ -985,6 +985,11 @@ async function admin(
       changes = rules.insert(record, secret);
     }
   } else throw new HttpError(404, "Not found");
+  // A code issued before a rotation or a deletion must not bind a key after it.
+  if (rules.secret && (request.method === "DELETE" || path[2] === "credential"))
+    changes.push(
+      ...(await store.withdrawEnrollment(kind as EnrollKind, entity)),
+    );
   const revision = await store.commit(
     expected,
     actor,
@@ -995,9 +1000,6 @@ async function admin(
   );
   // Reports made under the old key say nothing about the new one.
   if (secret && kind === "devices") await store.clearHealth(entity);
-  // A code issued before a rotation or a deletion must not bind a key after it.
-  if (rules.secret && (request.method === "DELETE" || path[2] === "credential"))
-    await store.forgetEnrollment(kind as EnrollKind, entity);
   return json(
     { revision, ...(secret ? { credential: secret } : {}) },
     request.method === "POST" ? 201 : 200,
