@@ -9,9 +9,10 @@ OpenSesame is authenticated port knocking for dynamic IP addresses. A small
 client on your laptop periodically sends a signed HTTPS knock; the server
 records the public address it observed; a gatekeeper on the protected host
 writes that address into an nftables allowlist with a kernel timeout of at
-most 120 seconds. Stop the client and it closes the door behind it; if the
-client just disappears (a crash, a lost connection), its address stays allowed
-until the server's `--expiry` runs out, 10 minutes by default.
+most 120 seconds. When the client is stopped or the laptop shuts down, it
+sends a signed sign-off and the door closes within moments. If it cannot sign
+off (a crash, sleep, a lost connection), its address stays allowed until the
+server's `--expiry` runs out, 10 minutes by default.
 
 - **Direct connections, no tunnel.** Traffic to SSH (or anything else) goes
   straight to your host at full speed, over whichever uplink it arrived on.
