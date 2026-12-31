@@ -23,7 +23,9 @@ server's `--expiry` runs out, 10 minutes by default.
   firewall.
 - **Revocation that holds.** Every allowlist entry is a lease bounded to
   120 seconds, enforced by the kernel. Revoke a device, let a temporary pass
-  expire, or lose the server entirely — access ends within that bound.
+  expire, or lose the server entirely, and new connections are refused within
+  that bound. Sessions already open continue until they are closed, so end
+  those on the host.
 
 > OpenSesame reduces exposure; it does not replace authentication on the
 > protected service. Keep SSH keys (or equivalent) on. Everyone behind the
