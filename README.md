@@ -1,10 +1,151 @@
 # OpenSesame
 
-OpenSesame controls access to protected services using authenticated Client
-knocks. OpenSesame Server records observed Device addresses and publishes Chamber
-allowlists; OpenSesame Gatekeepers apply those addresses to local nftables sets.
-The optional Workers deployment adds centralized User/Device policies and an
-Admin Portal.
+[![Development checks](https://github.com/jitdor/opensesame-access/actions/workflows/checks.yml/badge.svg)](https://github.com/jitdor/opensesame-access/actions/workflows/checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**Keep your ports closed to the internet — until your own device knocks.**
+
+OpenSesame is authenticated port knocking for dynamic IP addresses. A small
+client on your laptop periodically sends a signed HTTPS knock; the server
+records the public address it observed; a gatekeeper on the protected host
+writes that address into an nftables allowlist with a kernel timeout of at
+most 120 seconds. Stop knocking and the door closes by itself — no process
+has to stay alive for the expiry to happen.
+
+- **Direct connections, no tunnel.** Traffic to SSH (or anything else) goes
+  straight to your host at full speed, over whichever uplink it arrived on.
+  OpenSesame only decides whose packets get in.
+- **Nothing to reach from outside.** The client and gatekeeper only make
+  outbound connections. The one privileged component is the gatekeeper
+  (`CAP_NET_ADMIN` for nftables); the server holds state and touches no
+  firewall.
+- **Revocation that holds.** Every allowlist entry is a lease bounded to
+  120 seconds, enforced by the kernel. Revoke a device, let a temporary pass
+  expire, or lose the server entirely — access ends within that bound.
+
+> OpenSesame reduces exposure; it does not replace authentication on the
+> protected service. Keep SSH keys (or equivalent) on. Everyone behind the
+> same NAT address shares an allowlist entry, so treat it as a door, not an
+> identity.
+
+## Quickstart: 5 minutes (Go server)
+
+One protected Linux host, one chamber (`home`), one laptop, SSH as the
+protected service. About five minutes once the prerequisites are in place;
+the [Workers server](#which-server-should-i-run) is the alternative when you
+want users, schedules and an admin portal.
+
+**Prerequisites**
+
+- The protected host runs Linux with nftables, and you have console or
+  existing SSH access to it while you change firewall rules.
+- Go 1.24+ to build, on the protected host and the laptop.
+- A public hostname (here `register.example.com`) routed to the protected
+  host through a Cloudflare Tunnel — see [cloudflared](#cloudflared). The
+  tunnel carries only the knock traffic; SSH itself stays direct.
+
+**1. Build and mint credentials** (on the protected host)
+
+```sh
+git clone https://github.com/jitdor/opensesame-access.git
+cd opensesame-access
+make build
+
+# The master secret derives every credential. Save it in a password
+# manager; it lives only on the server and is never handed out.
+export OPENSESAME_MASTER_SECRET="$(openssl rand -hex 32)"
+
+./bin/opensesame-server --derive home --state-file ./state.json
+# -> agent secret (for the gatekeeper) and the server key.
+#    Ignore the chamber-wide client secret; the laptop gets its own:
+
+./bin/opensesame-server --derive home --node laptop --state-file ./state.json
+# -> the laptop's own client secret, revocable on its own.
+```
+
+**2. Declare the nftables sets** — merge into your existing ruleset; do not
+flush it, and make sure nothing else already accepts SSH from everywhere:
+
+```nft
+table inet filter {
+    set opensesame4_home { type ipv4_addr; flags timeout; }
+    set opensesame6_home { type ipv6_addr; flags timeout; }
+
+    chain input {
+        tcp dport 22 ip  saddr @opensesame4_home accept
+        tcp dport 22 ip6 saddr @opensesame6_home accept
+    }
+}
+```
+
+**3. Start the server** (protected host; the tunnel points
+`register.example.com` at `127.0.0.1:8080`):
+
+```sh
+./bin/opensesame-server --state-file ./state.json --require-node
+```
+
+`--require-node` refuses the chamber-wide client secret, so every machine
+knocks with its own revocable credential.
+
+**4. Start the gatekeeper** (protected host, second terminal):
+
+```sh
+sudo env OPENSESAME_AGENT_SECRET_HOME='<agent secret from step 1>' \
+         OPENSESAME_SERVER_KEY='ed25519:<server key from step 1>' \
+  ./bin/opensesame-gatekeeper --server https://register.example.com --chamber home
+```
+
+**5. Knock from the laptop** (build or copy `opensesame-client` there first;
+for a permanent install see the
+[installer](workers/server/README.md#first-time-client-installation)):
+
+```sh
+OPENSESAME_SECRET_HOME='<node secret from step 1>' \
+  ./opensesame-client --server https://register.example.com \
+    --chamber home --node laptop --verbose
+```
+
+**6. Verify**
+
+```sh
+sudo nft list set inet filter opensesame4_home   # your public IP, timeout ≤ 120s
+ssh you@your-host                                # now reachable
+```
+
+Stop the client with Ctrl-C: it sends a signed *leave*, and the set empties
+within moments. If SSH still fails, the usual causes are clock skew (the
+client says so), the tunnel not reaching the server, or an existing firewall
+rule shadowing the new one — see [Security notes](#security-notes--go-server-mode)
+and [Deployment](#deployment--go-server-mode) for the production version of
+this setup (systemd units, multi-ISP, routine rotation).
+
+## Which server should I run?
+
+Both servers speak the same protocol to the same client and gatekeeper
+binaries; a flag selects which one they talk to.
+
+| | Go server | Workers policy server |
+| --- | --- | --- |
+| Best for | one household, a few machines | several users and devices |
+| Identity | one credential per machine (node) | per-Device and per-Gatekeeper credentials, Ed25519 enrollment |
+| Grants | knocking a chamber | Policies: schedules, temporary passes, per-port limits |
+| Admin | command line, derived secrets | Admin Portal with live status, Telegram QR login |
+| Runs on | any host behind a Cloudflare Tunnel | Cloudflare Workers (Durable Object or D1) |
+| Start here | [Quickstart](#quickstart-5-minutes-go-server), then [Chambers in Go server mode](#chambers-in-go-server-mode) | [Workers mode](#workers-mode), then the [Workers server guide](workers/server/README.md) |
+
+## Contents
+
+- [Three components](#three-components) — how the pieces fit together
+- [Two servers, one client and one gatekeeper](#two-servers-one-client-and-one-gatekeeper)
+- [Workers mode](#workers-mode) — policies, Admin Portal, guided enrollment
+- [Chambers in Go server mode](#chambers-in-go-server-mode) — derived credentials
+- [Build](#build) and [releases](#releases)
+- [Configuration — Go server mode](#configuration--go-server-mode) — flags, rotation, revocation
+- [Deployment — Go server mode](#deployment--go-server-mode) — nftables, multi-ISP, systemd
+- [Security notes — Go server mode](#security-notes--go-server-mode)
+- [PROTOCOL.md](PROTOCOL.md) — the wire protocol both servers speak
+- [License](#license)
 
 ## Three components
 
@@ -1139,3 +1280,7 @@ Notes:
   the server over HTTPS. When the client later connects directly to the protected
   service, that egress must be the same IP — usually true behind a single NAT,
   but CGNAT or multi-homed egress can differ.
+
+## License
+
+MIT © 2026 Kenny. See [LICENSE](LICENSE).
